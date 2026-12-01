@@ -4,6 +4,7 @@
 
 const express = require('express');
 const { Pool } = require('pg');
+const zlib = require('zlib');
 const data = require('./data/content.js');
 
 const app = express();
@@ -165,6 +166,41 @@ app.get('/api/leaderboard', async (req, res) => {
     res.json({ count: rows.length, items: rows });
   } catch (e) {
     res.status(e.status || 500).json({ error: String(e.message || e) });
+  }
+});
+
+// 备份导出：把整库导成 gzip JSON，由外部（本机 cron）拉走。
+// 这样数据库不必对公网开放，也不需要付费 Cron Job。
+app.get('/api/backup/export', async (req, res) => {
+  const want = process.env.BACKUP_TOKEN;
+  const got = req.get('X-Backup-Token') || req.query.token;
+  if (!want) return res.status(503).json({ error: '服务端未设置 BACKUP_TOKEN，导出已禁用' });
+  if (got !== want) return res.status(401).json({ error: 'token 不对' });
+
+  try {
+    const tables = (
+      await withDb(async () =>
+        (
+          await pool.query(
+            `SELECT table_name FROM information_schema.tables
+             WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name`,
+          )
+        ).rows,
+      )
+    ).map((r) => r.table_name);
+
+    const dump = { exported_at: new Date().toISOString(), database: 'english-db', tables: {} };
+    for (const t of tables) {
+      // 表名来自 information_schema，不是用户输入；仍用双引号包裹防注入
+      const { rows } = await pool.query(`SELECT * FROM "${t.replace(/"/g, '""')}"`);
+      dump.tables[t] = rows;
+    }
+    const gz = zlib.gzipSync(Buffer.from(JSON.stringify(dump)));
+    res.set('Content-Type', 'application/gzip');
+    res.set('Content-Disposition', `attachment; filename="english-db-${Date.now()}.json.gz"`);
+    res.send(gz);
+  } catch (e) {
+    res.status(500).json({ error: String(e.message || e) });
   }
 });
 
