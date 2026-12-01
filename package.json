@@ -1,0 +1,17 @@
+{
+  "name": "english-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "计算机英语词库检索 + 学习进度同步 API（Render 免费档 + Postgres）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}
