@@ -10,6 +10,24 @@ const data = require('./data/content.js');
 const app = express();
 app.use(express.json({ limit: '64kb' }));
 
+// CORS：只放行自己的静态站，避免任意网站往进度表里写数据
+const ALLOW_ORIGINS = (process.env.ALLOW_ORIGINS ||
+  'https://english-learning-8pzd.onrender.com,https://term-audio-tutor.onrender.com')
+  .split(',').map((s) => s.trim()).filter(Boolean);
+
+app.use((req, res, next) => {
+  const origin = req.get('Origin');
+  if (origin && (ALLOW_ORIGINS.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) {
+    res.set('Access-Control-Allow-Origin', origin);
+    res.set('Vary', 'Origin');
+    res.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.set('Access-Control-Allow-Headers', 'Content-Type');
+    res.set('Access-Control-Max-Age', '600');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
 const PORT = process.env.PORT || 10000;
 
 // ---------- 词库（内存索引，启动时建一次） ----------
